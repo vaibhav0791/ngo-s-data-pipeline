@@ -1,43 +1,15 @@
-from django.shortcuts import render, redirect
-from .forms import BeneficiaryForm
-from dotenv import load_dotenv
-from .models import Beneficiary, Project
-import csv
-import time
-from django.http import HttpResponse
-import google.generativeai as genai
-load_dotenv()
 import os
+import csv
+from django.shortcuts import render, redirect
+from django.http import HttpResponse
+from dotenv import load_dotenv
+from google import genai
+from .forms import BeneficiaryForm
+from .models import Beneficiary, Project
 
-# Configure the AI with your secret key
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+# Load your environment variables securely
+load_dotenv()
 
-def export_beneficiaries_csv(request):
-    # 1. Create the HttpResponse object with the appropriate CSV headers.
-    response = HttpResponse(
-        content_type='text/csv',
-        headers={'Content-Disposition': 'attachment; filename="beneficiary_report.csv"'},
-    )
-
-    # 2. Create the CSV writer
-    writer = csv.writer(response)
-
-    # 3. Write the top header row for the spreadsheet
-    writer.writerow(['First Name', 'Last Name', 'Project', 'Enrollment Date'])
-
-    # 4. Fetch all beneficiaries from the database
-    beneficiaries = Beneficiary.objects.all().select_related('project')
-
-    # 5. Write data rows for each beneficiary
-    for person in beneficiaries:
-        writer.writerow([
-            person.first_name, 
-            person.last_name, 
-            person.project.name, 
-            person.enrollment_date
-        ])
-
-    return response
 def add_beneficiary(request):
     # If the form was submitted
     if request.method == 'POST':
@@ -52,6 +24,14 @@ def add_beneficiary(request):
         
     # Fetch all existing beneficiaries to show a history log below the form
     recent_beneficiaries = Beneficiary.objects.all().order_by('-id')[:5]
+    
+    # Send the form and the history to the webpage
+    context = {
+        'form': form,
+        'recent_beneficiaries': recent_beneficiaries
+    }
+    return render(request, 'monitoring/add_beneficiary.html', context)
+
 def dashboard(request):
     total_projects = Project.objects.count()
     total_beneficiaries = Beneficiary.objects.count()
@@ -60,14 +40,12 @@ def dashboard(request):
     if request.method == "POST" and "ai_query" in request.POST:
         user_question = request.POST.get("ai_query")
         
-        # Fetch the actual names from the database
         project_names = list(Project.objects.values_list('name', flat=True))
         project_list_str = ", ".join(project_names) if project_names else "None"
 
         beneficiary_names = [f"{b.first_name} {b.last_name}" for b in Beneficiary.objects.all()]
         beneficiary_list_str = ", ".join(beneficiary_names) if beneficiary_names else "None"
         
-        # We upgraded the prompt to strictly forbid printing the "chain of thought"
         prompt = f"""
         You are a highly professional Monitoring and Evaluation AI Assistant for an NGO.
         Here is the current real-time data from the NGO's database:
@@ -83,11 +61,16 @@ def dashboard(request):
         """
 
         try:
-            # Connect directly to the specific model that works for your API key
-            model = genai.GenerativeModel('gemma-4-26b-a4b-it')
-            response = model.generate_content(prompt)
+            # 1. Initialize the new SDK Client using your .env key
+            client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
             
-            # Clean up any potential markdown formatting the AI might try to add
+            # 2. Generate content using the new syntax
+            response = client.models.generate_content(
+                model='gemma-4-26b-a4b-it', 
+                contents=prompt
+            )
+            
+            # Clean up the output formatting
             ai_response = response.text.replace('*', '').strip()
             
         except Exception as e:
@@ -100,16 +83,24 @@ def dashboard(request):
     }
     return render(request, 'monitoring/dashboard.html', context)
 
-# --- KEEP YOUR CSV EXPORT FUNCTION HERE ---
 def export_beneficiaries_csv(request):
-    response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="beneficiaries.csv"'
-
+    # Create the HttpResponse object with the appropriate CSV headers
+    response = HttpResponse(
+        content_type='text/csv',
+        headers={'Content-Disposition': 'attachment; filename="beneficiary_report.csv"'},
+    )
+    
     writer = csv.writer(response)
-    writer.writerow(['First Name', 'Last Name', 'Enrollment Date', 'Project'])
+    writer.writerow(['First Name', 'Last Name', 'Project', 'Enrollment Date'])
 
-    beneficiaries = Beneficiary.objects.all().values_list('first_name', 'last_name', 'enrollment_date', 'project__name')
-    for beneficiary in beneficiaries:
-        writer.writerow(beneficiary)
+    # Fetch and write data rows
+    beneficiaries = Beneficiary.objects.all().select_related('project')
+    for person in beneficiaries:
+        writer.writerow([
+            person.first_name, 
+            person.last_name, 
+            person.project.name, 
+            person.enrollment_date
+        ])
 
     return response
