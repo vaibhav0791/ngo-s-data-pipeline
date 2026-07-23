@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NGO Analytics Dashboard</title>
+    <!-- We load Chart.js directly from the web -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background-color: #f4f7f6;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .stats-container {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 40px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px 40px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-card h3 {
+            margin: 0;
+            color: #555;
+            font-size: 16px;
+        }
+
+        .stat-card h1 {
+            margin: 10px 0 0 0;
+            color: #007bff;
+            font-size: 36px;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            max-width: 600px;
+            margin: 0 auto;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="header">
+        <h2>M&E Analytics Dashboard</h2>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="stats-container">
+        <div class="stat-card">
+            <h3>Total Projects</h3>
+            <h1>{{ total_projects }}</h1>
+        </div>
+        <div class="stat-card">
+            <h3>Total Beneficiaries</h3>
+            <h1>{{ total_beneficiaries }}</h1>
+        </div>
+    </div>
+    <!-- Report Export Button -->
+    <div style="text-align: center; margin-bottom: 40px;">
+        <a href="{% url 'export_csv' %}"
+            style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">
+            📥 Download CSV Report
+        </a>
+    </div>
+
+    <!-- The Graph -->
+    <div class="chart-container">
+        <canvas id="myChart"></canvas>
+    </div>
+
+    <!-- The Script that draws the graph -->
+    <script>
+        const ctx = document.getElementById('myChart');
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Projects', 'Beneficiaries'],
+                datasets: [{
+                    label: 'Current System Metrics',
+                    // We inject the Python variables right into the JavaScript!
+                    data: [{{ total_projects }}, {{ total_beneficiaries }}],
+            backgroundColor: ['#007bff', '#28a745'],
+            borderWidth: 1
+        }]
+            },
+            options: {
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+        });
+    </script>
+    <!-- AI Assistant Interface -->
+    <div
+        style="margin: 40px auto; max-width: 800px; padding: 25px; background-color: #f8f9fa; border-radius: 10px; border: 1px solid #dee2e6; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+        <h3 style="color: #2c3e50; margin-top: 0;">🤖 NGO AI Assistant</h3>
+        <p style="color: #6c757d; margin-bottom: 20px;">Ask a natural language question about your current system
+            metrics.</p>
+
+        <!-- The Chat Form -->
+        <form method="POST" action="{% url 'dashboard' %}" style="display: flex; gap: 10px;">
+            {% csrf_token %}
+            <input type="text" name="ai_query"
+                placeholder="e.g., How many total beneficiaries are we helping right now?"
+                style="flex-grow: 1; padding: 12px; border-radius: 5px; border: 1px solid #ced4da; font-size: 16px;"
+                required>
+            <button type="submit"
+                style="background-color: #6f42c1; color: white; padding: 12px 24px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 16px;">
+                Ask AI
+            </button>
+        </form>
+
+        <!-- The AI Response Box -->
+        {% if ai_response %}
+        <div
+            style="margin-top: 25px; padding: 20px; background-color: #e2e3e5; border-left: 5px solid #6f42c1; border-radius: 4px;">
+            <strong style="color: #2c3e50; font-size: 18px;">AI Response:</strong>
+            <p style="margin-top: 10px; line-height: 1.6; color: #333;">{{ ai_response }}</p>
+        </div>
+        {% endif %}
+    </div>
+
+</body>
+
+</html>
